@@ -5,7 +5,7 @@ import Product from '../models/productModel.js'
 // @route   GET /api/products
 // @access  Public
 const getProducts = asyncHandler(async (req, res) => {
-  const pageSize = 10
+  const pageSize = 12
   const page = Number(req.query.pageNumber) || 1
 
   const keyword = req.query.keyword
@@ -17,11 +17,16 @@ const getProducts = asyncHandler(async (req, res) => {
       }
     : {}
 
-  const count = await Product.countDocuments({ ...keyword })
-  const products = await Product.find({ ...keyword })
-    .limit(pageSize)
-    .skip(pageSize * (page - 1))
+  const [count, products] = await Promise.all([
+    Product.countDocuments({ ...keyword }),
+    Product.find({ ...keyword })
+      .select('-reviews')
+      .limit(pageSize)
+      .skip(pageSize * (page - 1))
+      .lean(),
+  ])
 
+  res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300')
   res.json({ products, page, pages: Math.ceil(count / pageSize) })
 })
 
@@ -29,9 +34,10 @@ const getProducts = asyncHandler(async (req, res) => {
 // @route   GET /api/products/:id
 // @access  Public
 const getProductById = asyncHandler(async (req, res) => {
-  const product = await Product.findById(req.params.id)
+  const product = await Product.findById(req.params.id).lean()
 
   if (product) {
+    res.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300')
     res.json(product)
   } else {
     res.status(404)
@@ -152,8 +158,13 @@ const createProductReview = asyncHandler(async (req, res) => {
 // @route   GET /api/products/top
 // @access  Public
 const getTopProducts = asyncHandler(async (req, res) => {
-  const products = await Product.find({}).sort({ rating: -1 }).limit(3)
+  const products = await Product.find({})
+    .select('-reviews')
+    .sort({ rating: -1 })
+    .limit(3)
+    .lean()
 
+  res.set('Cache-Control', 'public, s-maxage=60, stale-while-revalidate=300')
   res.json(products)
 })
 

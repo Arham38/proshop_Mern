@@ -13,7 +13,7 @@ import uploadRoutes from './routes/uploadRoutes.js'
 
 dotenv.config()
 
-connectDB()
+connectDB().catch(() => {})
 
 const app = express()
 
@@ -22,6 +22,15 @@ if (process.env.NODE_ENV === 'development') {
 }
 
 app.use(express.json())
+
+app.use('/api', async (req, res, next) => {
+  try {
+    await connectDB()
+    next()
+  } catch (error) {
+    next(error)
+  }
+})
 
 app.use('/api/products', productRoutes)
 app.use('/api/users', userRoutes)
@@ -32,7 +41,7 @@ app.use('/api/upload', uploadRoutes)
 const __dirname = path.resolve()
 app.use('/uploads', express.static(path.join(__dirname, '/uploads')))
 
-if (process.env.NODE_ENV === 'production') {
+if (process.env.NODE_ENV === 'production' && !process.env.VERCEL) {
   app.use(express.static(path.join(__dirname, '/frontend/build')))
 
   app.get('*', (req, res) =>

@@ -24,15 +24,38 @@ import {
 } from '../constants/productConstants'
 import { logout } from './userActions'
 
+const CACHE_TTL_MS = 30000
+const productListCache = new Map()
+const productDetailsCache = new Map()
+let topProductsCache = null
+
+const invalidateProductCaches = () => {
+  productListCache.clear()
+  productDetailsCache.clear()
+  topProductsCache = null
+}
+
 export const listProducts = (keyword = '', pageNumber = '') => async (
   dispatch
 ) => {
+  const cacheKey = `${keyword}:${pageNumber}`
+  const cached = productListCache.get(cacheKey)
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    dispatch({
+      type: PRODUCT_LIST_SUCCESS,
+      payload: cached.data,
+    })
+    return
+  }
+
   try {
     dispatch({ type: PRODUCT_LIST_REQUEST })
 
     const { data } = await axios.get(
       `/api/products?keyword=${keyword}&pageNumber=${pageNumber}`
     )
+
+    productListCache.set(cacheKey, { data, ts: Date.now() })
 
     dispatch({
       type: PRODUCT_LIST_SUCCESS,
@@ -50,10 +73,21 @@ export const listProducts = (keyword = '', pageNumber = '') => async (
 }
 
 export const listProductDetails = (id) => async (dispatch) => {
+  const cached = productDetailsCache.get(id)
+  if (cached && Date.now() - cached.ts < CACHE_TTL_MS) {
+    dispatch({
+      type: PRODUCT_DETAILS_SUCCESS,
+      payload: cached.data,
+    })
+    return
+  }
+
   try {
     dispatch({ type: PRODUCT_DETAILS_REQUEST })
 
     const { data } = await axios.get(`/api/products/${id}`)
+
+    productDetailsCache.set(id, { data, ts: Date.now() })
 
     dispatch({
       type: PRODUCT_DETAILS_SUCCESS,
@@ -87,6 +121,8 @@ export const deleteProduct = (id) => async (dispatch, getState) => {
     }
 
     await axios.delete(`/api/products/${id}`, config)
+
+    invalidateProductCaches()
 
     dispatch({
       type: PRODUCT_DELETE_SUCCESS,
@@ -123,6 +159,8 @@ export const createProduct = () => async (dispatch, getState) => {
     }
 
     const { data } = await axios.post(`/api/products`, {}, config)
+
+    invalidateProductCaches()
 
     dispatch({
       type: PRODUCT_CREATE_SUCCESS,
@@ -166,6 +204,8 @@ export const updateProduct = (product) => async (dispatch, getState) => {
       config
     )
 
+    invalidateProductCaches()
+
     dispatch({
       type: PRODUCT_UPDATE_SUCCESS,
       payload: data,
@@ -208,6 +248,8 @@ export const createProductReview = (productId, review) => async (
 
     await axios.post(`/api/products/${productId}/reviews`, review, config)
 
+    invalidateProductCaches()
+
     dispatch({
       type: PRODUCT_CREATE_REVIEW_SUCCESS,
     })
@@ -227,10 +269,20 @@ export const createProductReview = (productId, review) => async (
 }
 
 export const listTopProducts = () => async (dispatch) => {
+  if (topProductsCache && Date.now() - topProductsCache.ts < CACHE_TTL_MS * 2) {
+    dispatch({
+      type: PRODUCT_TOP_SUCCESS,
+      payload: topProductsCache.data,
+    })
+    return
+  }
+
   try {
     dispatch({ type: PRODUCT_TOP_REQUEST })
 
     const { data } = await axios.get(`/api/products/top`)
+
+    topProductsCache = { data, ts: Date.now() }
 
     dispatch({
       type: PRODUCT_TOP_SUCCESS,

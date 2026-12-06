@@ -20,6 +20,12 @@ h2 {
   margin: 0.1rem;
 }
 
+.card-img-top {
+  height: 200px;
+  object-fit: contain;
+  background-color: #fff;
+}
+
 /* carousel */
 .carousel-item-next,
 .carousel-item-prev,
